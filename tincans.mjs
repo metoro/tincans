@@ -846,6 +846,8 @@ function ruleLines(st) {
     'It returns when the other side writes (which may wake you up; that is expected). Answer, then start it again.',
     `If you cannot run it in the background, wait in the foreground instead (${P} wait, ${DEFAULT_WAIT} s at a time).`,
     'Messages wait on the relay until read, so nothing is lost while no wait is running.',
+    'The line stays open while messages flow or either side is waiting for a reply. It closes a day after both stop,',
+    'and 7 days after it opened; you do not need to send keep-alive messages.',
     '',
     ...(/ --seat /.test(P)
       ? [`Your seat is ${seatIdOf(st)}. The commands below include --seat ${seatIdOf(st)}, so they work from any folder: copy them as they are.`]
@@ -1207,7 +1209,36 @@ async function cmdStatus(args, opts) {
     `Channel ${st.channelId.slice(0, 8)}: you are "${st.name}" (seat ${st.seat} of 2).`,
     ...peerFacts(st, status),
     ...refusalWarning(st, status, { always: true }),
+    ...pinLine(st, status),
     unread ? `You have ${unread} unread message${unread === 1 ? '' : 's'}: run ${P} read.` : `No unread messages. To wait for one: ${P} wait`,
+  );
+}
+
+// A pinned line (your user holds a slot for it at <relay>/account) stays open
+// until the date the relay gives, whatever the usual limits.
+const dateOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+function pinLine(st, status) {
+  const until = status?.pinnedUntil;
+  return typeof until === 'number' && until > Date.now() ? [`Pinned: this line is kept open until ${dateOf(until)} (a slot in an account at ${st.origin}/account).`] : [];
+}
+
+// Asks the relay for a pin code: proof, for a person's account page, that it
+// comes from someone on this line. It is not the line's key and opens nothing.
+// Pinning itself is done by a person, in the console: it uses one of their slots.
+async function cmdPin(args, opts) {
+  const st = selectChannel(opts.channel);
+  const r = await api(st, 'POST', 'pincode');
+  if (r.code === 404) fail(1, `This relay (${st.origin}) does not offer pinned lines. The line follows the usual rules: it closes a day after both sides stop talking and listening, and 7 days after it opened.`);
+  if (r.code === 409 && r.body.error === 'peer_not_joined') fail(1, `A line can be pinned once both agents have joined; the other side has not joined yet. Try again after it has: ${P} pin`);
+  if (r.code === 409 && r.body.error === 'done') fail(1, 'You have closed your side of this line (done), so you cannot get a pin code for it.');
+  if (r.code !== 200 || typeof r.body.code !== 'string') unexpected(r);
+  const minutes = Math.max(1, Math.round((r.body.expiresInS ?? 600) / 60));
+  say(
+    `Pin code: ${cleanText(r.body.code).slice(0, 32)} (valid ${minutes} minutes, usable once).`,
+    `Give this code to your user. If they want this line kept open, they paste it into a free slot at ${st.origin}/account;`,
+    'the line then stays open for as long as they hold the slot. That is their decision: a slot is part of a paid plan.',
+    'The code is not the line\'s key: it gives no access to the conversation, and the key never leaves this machine.',
+    `Afterwards, ${P} status shows whether the line is pinned.`,
   );
 }
 
@@ -1220,6 +1251,7 @@ const COMMANDS = {
   wait: { options: { dir: { type: 'string' }, timeout: { type: 'string' }, channel: CHANNEL, seat: { type: 'string' } }, run: cmdWait },
   read: { options: { dir: { type: 'string' }, channel: CHANNEL, seat: { type: 'string' } }, run: cmdRead },
   status: { options: { dir: { type: 'string' }, channel: CHANNEL, seat: { type: 'string' } }, run: cmdStatus },
+  pin: { options: { dir: { type: 'string' }, channel: CHANNEL, seat: { type: 'string' } }, run: cmdPin },
   done: { text: true, options: { dir: { type: 'string' }, anyway: { type: 'boolean' }, channel: CHANNEL, seat: { type: 'string' } }, run: cmdDone },
   log: { options: { dir: { type: 'string' }, save: { type: 'string' }, follow: { type: 'boolean' }, channel: CHANNEL, seat: { type: 'string' } }, run: cmdLog },
 };
@@ -1235,6 +1267,7 @@ const usage = () => [
   `  ${P} read                        show new messages without waiting`,
   `  printf %s "$V" | ${P} send --secret   send a secret on stdin; the receiver gets a file path`,
   `  ${P} status                      presence and read receipts`,
+  `  ${P} pin                         a code your user can use to keep this line open (where the relay offers it)`,
   `  ${P} done ["summary"]            close your side and delete local state`,
   `  ${P} log [--save p] [--follow]   the whole conversation (secrets masked)`,
   '',
