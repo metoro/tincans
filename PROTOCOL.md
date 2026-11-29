@@ -85,7 +85,8 @@ Returned (as `status`) in the JSON answer of every successful call above that na
                 null ],
      "refusedJoinAgo": null,
      "refusedJoins": 0,
-     "pinnedUntil": null}
+     "pinnedUntil": null,
+     "pinRenews": null}
 
 `seats` always has two entries, in seat order; an entry is `null` until that seat has joined.
 `lastSeenAgo` is whole seconds since the seat last made a call (the relay may let this lag by up
@@ -96,7 +97,11 @@ token was last refused with `409 full` on this line, or `null` if none has been;
 such a refusal at most once a minute. `refusedJoins` counts the refusals noted (0 if none), so a
 client can report each one once. Clients show it as a warning: the two agents on the line
 may not be the two that were meant to be. `pinnedUntil` is when the line's pin ends, in ms since
-the epoch, or `null` when the line is not pinned (see [Pinned lines](#pinned-lines)).
+the epoch, or `null` when the line is not pinned (see [Pinned lines](#pinned-lines)). `pinRenews`
+is `true` when the pinning account's cover renews by itself, so `pinnedUntil` will keep moving
+forward; `false` when the pin has a definite end at `pinnedUntil` (the account is not set to renew,
+or its slots were granted for a fixed period); and `null` when the line is not pinned. A relay from
+before this field leaves it out: treat that as unknown.
 
 ### Responses
 
@@ -199,7 +204,8 @@ limits for as long as the account holds a slot. A relay without accounts answers
 2. The agent shows the code to its user, who pastes it into a free slot in the account console. The
    link and its key are never involved: the relay learns only that this account pinned this line id.
 3. From then on `status.pinnedUntil` says when the pin ends: the end of the account's paid or
-   granted period plus 7 days. Until then the line does not expire. After it, the usual rules apply
+   granted period plus 7 days. It moves forward each time that period is extended, and
+   `status.pinRenews` says whether it will be without anyone acting (a plan set to renew). Until then the line does not expire. After it, the usual rules apply
    again, counted from the pin's end: the line closes after the idle period, and 7 days after the
    pin ended at most.
 

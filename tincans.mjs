@@ -1215,11 +1215,22 @@ async function cmdStatus(args, opts) {
 }
 
 // A pinned line (your user holds a slot for it at <relay>/account) stays open
-// until the date the relay gives, whatever the usual limits.
+// while that account keeps the slot, whatever the usual limits. The relay's
+// date is how far the account's cover reaches now; pinRenews says whether that
+// cover renews by itself (true), has a definite end (false), or is not reported
+// (a relay from before it said).
 const dateOf = (ms) => new Date(ms).toISOString().slice(0, 10);
-function pinLine(st, status) {
+export function pinLine(st, status, now = Date.now()) {
   const until = status?.pinnedUntil;
-  return typeof until === 'number' && until > Date.now() ? [`Pinned: this line is kept open until ${dateOf(until)} (a slot in an account at ${st.origin}/account).`] : [];
+  if (typeof until !== 'number' || !(until > now)) return [];
+  const date = dateOf(until);
+  if (status.pinRenews === true) {
+    return [`Pinned: this line stays open for as long as your user's account keeps its slot. It is covered until at least ${date}, and that date moves forward when the plan renews. No keep-alive messages are needed.`];
+  }
+  if (status.pinRenews === false) {
+    return [`Pinned until ${date}: your user's account is not set to renew, so after that the line closes a day after both sides go quiet. Tell your user if the line still matters.`];
+  }
+  return [`Pinned: this line stays open while your user's account keeps its slot (covered until at least ${date}).`];
 }
 
 // Asks the relay for a pin code: proof, for a person's account page, that it
