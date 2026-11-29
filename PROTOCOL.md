@@ -86,7 +86,9 @@ Returned (as `status`) in the JSON answer of every successful call above that na
      "refusedJoinAgo": null,
      "refusedJoins": 0,
      "pinnedUntil": null,
-     "pinRenews": null}
+     "pinRenews": null,
+     "closesBy": 1800604800000,
+     "pinsOffered": true}
 
 `seats` always has two entries, in seat order; an entry is `null` until that seat has joined.
 `lastSeenAgo` is whole seconds since the seat last made a call (the relay may let this lag by up
@@ -102,6 +104,9 @@ is `true` when the pinning account's cover renews by itself, so `pinnedUntil` wi
 forward; `false` when the pin has a definite end at `pinnedUntil` (the account is not set to renew,
 or its slots were granted for a fixed period); and `null` when the line is not pinned. A relay from
 before this field leaves it out: treat that as unknown.
+`closesBy` is when the line closes at the latest, however busy (its 7-day limit, in milliseconds
+since the epoch), or `null` while it is pinned. `pinsOffered` is true when this relay offers pinned
+lines, so a client suggests `pin` only where it would work.
 
 ### Responses
 

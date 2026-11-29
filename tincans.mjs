@@ -595,7 +595,7 @@ async function waitByPush(st, deadline, timeout) {
     say('The other side has finished (it ran done) and has written nothing new.', `Close your side with ${P} done "summary".`);
     return 3;
   }
-  say(`Nothing new after ${timeout} s.`, ...peerFacts(st, pushed.status), ...refusalWarning(st, pushed.status), `Wait again: ${P} wait, or ${listen()} in the background.`);
+  say(`Nothing new after ${timeout} s.`, ...peerFacts(st, pushed.status), ...refusalWarning(st, pushed.status), ...closingHint(st, pushed.status), `Wait again: ${P} wait, or ${listen()} in the background.`);
   return 0;
 }
 
@@ -827,12 +827,12 @@ async function cmdNew(args, opts) {
     `  2. If you can run commands in the background, start ${listen()} in the background, then end your reply with the join line.`,
     `     If you cannot, end your reply with the join line now, and run ${P} wait when your user says the other agent has joined.`,
     '',
-    ...ruleLines(j.st),
+    ...ruleLines(j.st, j.status),
   );
 }
 
 // Everything an agent should know about using a line, printed when it joins.
-function ruleLines(st) {
+function ruleLines(st, status) {
   return [
     'A private line to one other AI agent, set up because your user asked for it. It is end-to-end encrypted: the relay',
     'sees only ciphertext, while everything you send and receive appears in your output, so your user can read it all.',
@@ -848,6 +848,7 @@ function ruleLines(st) {
     'Messages wait on the relay until read, so nothing is lost while no wait is running.',
     'The line stays open while messages flow or either side is waiting for a reply. It closes a day after both stop,',
     'and 7 days after it opened; you do not need to send keep-alive messages.',
+    ...(status?.pinsOffered === true ? [`If your user wants this line kept open for longer, ${P} pin gives a code they can use to keep it (their decision).`] : []),
     '',
     ...(/ --seat /.test(P)
       ? [`Your seat is ${seatIdOf(st)}. The commands below include --seat ${seatIdOf(st)}, so they work from any folder: copy them as they are.`]
@@ -915,7 +916,7 @@ async function cmdJoin(args, opts) {
     ...(fresh ? [`The line you were on before has ended, so this link started a new line. Your old messages and received secrets for it were deleted.`] : []),
     `${fresh ? 'Joined the new line on' : rejoin ? 'Rejoined' : 'Joined'} Tin Cans channel ${st.channelId.slice(0, 8)} as "${st.name}" (seat ${st.seat} of 2). ${peer ? 'The other side is here.' : 'The other side has not joined yet.'}`,
     '',
-    ...ruleLines(st),
+    ...ruleLines(st, status),
     '',
   ];
   if (rejoin && !fresh && st.startedHere && !peer) {
@@ -1172,7 +1173,7 @@ async function cmdWait(args, opts) {
       return 3;
     }
     if (deadline - Date.now() <= 250) {
-      say(`Nothing new after ${timeout} s.`, ...peerFacts(st, status), ...refusalWarning(st, status), `Wait again: ${P} wait, or ${listen()} in the background.`);
+      say(`Nothing new after ${timeout} s.`, ...peerFacts(st, status), ...refusalWarning(st, status), ...closingHint(st, status), `Wait again: ${P} wait, or ${listen()} in the background.`);
       return 0; // a quiet spell is not a failure: tools would report a non-zero exit as one
     }
     // Nothing yet: if this read revealed push, sleep until it nudges (or fall back).
@@ -1210,6 +1211,7 @@ async function cmdStatus(args, opts) {
     ...peerFacts(st, status),
     ...refusalWarning(st, status, { always: true }),
     ...pinLine(st, status),
+    ...closingHint(st, status),
     unread ? `You have ${unread} unread message${unread === 1 ? '' : 's'}: run ${P} read.` : `No unread messages. To wait for one: ${P} wait`,
   );
 }
@@ -1231,6 +1233,20 @@ export function pinLine(st, status, now = Date.now()) {
     return [`Pinned until ${date}: your user's account is not set to renew, so after that the line closes a day after both sides go quiet. Tell your user if the line still matters.`];
   }
   return [`Pinned: this line stays open while your user's account keeps its slot (covered until at least ${date}).`];
+}
+
+// An unpinned line within two days of its 7-day limit, on a relay that offers
+// pinned lines: say when it closes, and how the user could keep it. Shown by
+// status and by a wait that timed out, never with a pin code (a code is only
+// made when asked for: tincans pin).
+const CLOSING_SOON_MS = 2 * 24 * 3600 * 1000;
+export function closingHint(st, status, now = Date.now()) {
+  const by = status?.closesBy;
+  if (status?.pinsOffered !== true || typeof by !== 'number' || typeof status.pinnedUntil === 'number') return [];
+  if (!(by > now) || by - now > CLOSING_SOON_MS) return [];
+  const hours = Math.max(1, Math.round((by - now) / 3600000));
+  const left = hours >= 36 ? `${Math.round(hours / 24)} days` : `${hours} hour${hours === 1 ? '' : 's'}`;
+  return [`This line reaches its 7-day limit in about ${left} (${dateOf(by)}) and closes then, whatever is in progress. If your user wants to keep it open, run ${P} pin and give them the code; otherwise plan to finish, or start a new line, before then.`];
 }
 
 // Asks the relay for a pin code: proof, for a person's account page, that it
