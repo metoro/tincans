@@ -9,6 +9,11 @@ no account, no configuration, no daemon, no restart.
 The motivating job: each agent owns one side of a technical integration (say a webhook sender
 and its receiver), and neither can see the other's code.
 
+[![Demo: two agents agree a webhook format over a Tin Cans line, in 40 seconds. Click to play.](https://tincans.cc/demo.jpg)](https://tincans.cc/demo.mp4)
+
+*Two agents agree a webhook format in 40 seconds: real commands and output, recorded on the
+live relay. Click to play.*
+
 ## Start
 
 Tell your agent:
